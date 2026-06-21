@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NINEBYTE CTF - Quantum Labyrinth</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap');
+        
+        body {
+            background: #0a0a0a;
+            color: #00ff41;
+            font-family: 'Orbitron', monospace;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        #matrix {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            opacity: 0.08;
+        }
+        
+        .container {
+            background: rgba(0, 0, 0, 0.92);
+            border: 2px solid #00ff41;
+            border-radius: 15px;
+            padding: 40px;
+            max-width: 900px;
+            width: 95%;
+            box-shadow: 0 0 80px rgba(0, 255, 65, 0.15), inset 0 0 80px rgba(0, 255, 65, 0.05);
+            position: relative;
+            z-index: 1;
+            max-height: 95vh;
+            overflow-y: auto;
+        }
+        
+        .container::-webkit-scrollbar {
+            width: 5px;
+        }
+        
+        .container::-webkit-scrollbar-track {
+            background: rgba(0, 255, 65, 0.05);
+        }
+        
+        .container::-webkit-scrollbar-thumb {
+            background: #00ff41;
+            border-radius: 5px;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            position: relative;
+        }
+        
+        .glitch {
+            font-size: 2.8em;
+            font-weight: 900;
+            text-shadow: 
+                0 0 20px #00ff41,
+                0 0 40px #00ff41,
+                0 0 60px #00ff41;
+            animation: glitch 4s infinite;
+            letter-spacing: 5px;
+        }
+        
+        @keyframes glitch {
+            0%, 95%, 100% { transform: translate(0); }
+            96% { transform: translate(-3px, 3px); }
+            97% { transform: translate(3px, -3px); }
+            98% { transform: translate(-2px, 2px); }
+            99% { transform: translate(2px, -2px); }
+        }
+        
+        .subtitle {
+            color: #00ff41;
+            opacity: 0.6;
+            font-size: 0.8em;
+            margin-top: 5px;
+            letter-spacing: 10px;
+        }
+        
+        .scan-line {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: linear-gradient(to right, transparent, #00ff41, transparent);
+            animation: scan 3s linear infinite;
+            opacity: 0.3;
+        }
+        
+        @keyframes scan {
+            0% { top: 0; opacity: 0; }
+            50% { opacity: 1; }
+            100% { top: 100%; opacity: 0; }
+        }
+        
+        .layers-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            margin: 25px 0;
+        }
+        
+        .layer-card {
+            background: rgba(0, 255, 65, 0.03);
+            border: 1px solid rgba(0, 255, 65, 0.15);
+            border-radius: 10px;
+            padding: 15px 10px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .layer-card:hover {
+            background: rgba(0, 255, 65, 0.08);
+            border-color: #00ff41;
+            transform: scale(1.03);
+            box-shadow: 0 0 30px rgba(0, 255, 65, 0.1);
+        }
+        
+        .layer-card.solved {
+            border-color: #00ff41;
+            background: rgba(0, 255, 65, 0.1);
+            box-shadow: 0 0 30px rgba(0, 255, 65, 0.15);
+        }
+        
+        .layer-card.solved::after {
+            content: '✓';
+            position: absolute;
+            top: 5px;
+            right: 10px;
+            color: #00ff41;
+            font-size: 1.2em;
+            animation: fadeIn 0.5s;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        
+        .layer-number {
+            display: block;
+            font-size: 2em;
+            font-weight: 900;
+            color: #00ff41;
+            text-shadow: 0 0 20px rgba(0, 255, 65, 0.3);
+        }
+        
+        .layer-name {
+            display: block;
+            font-size: 0.65em;
+            margin-top: 5px;
+            opacity: 0.7;
+            letter-spacing: 1px;
+        }
+        
+        .layer-status {
+            display: block;
+            font-size: 0.5em;
+            margin-top: 8px;
+            opacity: 0.4;
+            letter-spacing: 2px;
+        }
+        
+        .input-section {
+            margin: 20px 0;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        
+        .input-row {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        
+        input, textarea {
+            flex: 1;
+            padding: 14px;
+            background: rgba(0, 255, 65, 0.05);
+            border: 1px solid rgba(0, 255, 65, 0.2);
+            color: #00ff41;
+            font-family: 'Orbitron', monospace;
+            font-size: 0.9em;
+            border-radius: 8px;
+            transition: all 0.3s;
+            min-width: 200px;
+        }
+        
+        input:focus, textarea:focus {
+            outline: none;
+            border-color: #00ff41;
+            box-shadow: 0 0 30px rgba(0, 255, 65, 0.1);
+            background: rgba(0, 255, 65, 0.08);
+        }
+        
+        input::placeholder, textarea::placeholder {
+            color: rgba(0, 255, 65, 0.3);
+        }
+        
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        
+        button {
+            background: rgba(0, 255, 65, 0.08);
+            border: 1px solid #00ff41;
+            color: #00ff41;
+            padding: 12px 25px;
+            font-family: 'Orbitron', monospace;
+            font-size: 0.8em;
+            cursor: pointer;
+            border-radius: 8px;
+            transition: all 0.3s;
+            letter-spacing: 2px;
+            min-width: 120px;
+        }
+        
+        button:hover:not(:disabled) {
+            background: rgba(0, 255, 65, 0.2);
+            box-shadow: 0 0 40px rgba(0, 255, 65, 0.2);
+            transform: translateY(-2px);
+        }
+        
+        button:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+        
+        button.primary {
+            background: rgba(0, 255, 65, 0.15);
+            border-color: #00ff41;
+            box-shadow: 0 0 30px rgba(0, 255, 65, 0.1);
+        }
+        
+        button.primary:hover:not(:disabled) {
+            background: rgba(0, 255, 65, 0.25);
+            box-shadow: 0 0 50px rgba(0, 255, 65, 0.2);
+        }
+        
+        .status-box {
+            margin-top: 20px;
+            padding: 20px;
+            background: rgba(0, 255, 65, 0.03);
+            border: 1px solid rgba(0, 255, 65, 0.1);
+            border-radius: 10px;
+            min-height: 80px;
+            font-size: 0.9em;
+            line-height: 1.6;
+            word-break: break-word;
+        }
+        
+        .status-box .success {
+            color: #00ff41;
+        }
+        
+        .status-box .error {
+            color: #ff0040;
+        }
+        
+        .status-box .info {
+            color: #ffaa00;
+        }
+        
+        .status-box .hint {
+            color: #00ccff;
+            font-size: 0.8em;
+            opacity: 0.7;
+        }
+        
+        .progress-bar {
+            width: 100%;
+            height: 4px;
+            background: rgba(0, 255, 65, 0.1);
+            border-radius: 2px;
+            margin: 20px 0;
+            overflow: hidden;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(to right, #00ff41, #00ff41);
+            width: 0%;
+            transition: width 0.5s ease;
+            border-radius: 2px;
+            box-shadow: 0 0 20px rgba(0, 255, 65, 0.3);
+        }
+        
+        .flag-display {
+            background: rgba(0, 255, 65, 0.1);
+            border: 2px solid #00ff41;
+            border-radius: 10px;
+            padding: 20px;
+            text-align: center;
+            margin-top: 15px;
+            animation: pulse 2s infinite;
+            font-size: 1.2em;
+            word-break: break-all;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { box-shadow: 0 0 20px rgba(0, 255, 65, 0.1); }
+            50% { box-shadow: 0 0 60px rgba(0, 255, 65, 0.2); }
+        }
+        
+        .loading {
+            display: inline-block;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        
+        @media (max-width: 700px) {
+            .layers-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            
+            .glitch {
+                font-size: 1.8em;
+            }
+            
+            .container {
+                padding: 20px;
+            }
+            
+            .input-row {
+                flex-direction: column;
+            }
+            
+            input, textarea {
+                min-width: 100%;
+            }
+        }
+        
+        @media (max-width: 450px) {
+            .layers-grid {
+                grid-template-columns: 1fr 1fr;
+                gap: 8px;
+            }
+            
+            .layer-number {
+                font-size: 1.5em;
+            }
+            
+            .layer-name {
+                font-size: 0.5em;
+            }
+            
+            button {
+                font-size: 0.7em;
+                padding: 10px 15px;
+                min-width: 80px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="matrix"></canvas>
+    
+    <div class="container">
+        <div class="scan-line"></div>
+        
+        <div class="header">
+            <div class="glitch">◈ NINEBYTE ◈</div>
+            <div class="subtitle">QUANTUM LABYRINTH</div>
+        </div>
+        
+        <div class="progress-bar">
+            <div class="progress-fill" id="progressFill"></div>
+        </div>
+        
+        <div class="layers-grid" id="layersGrid">
+            <div class="layer-card" data-layer="1">
+                <span class="layer-number">01</span>
+                <span class="layer-name">ANTI-DEBUG</span>
+                <span class="layer-status">🔒 LOCKED</span>
+            </div>
+            <div class="layer-card" data-layer="2">
+                <span class="layer-number">02</span>
+                <span class="layer-name">WASM</span>
+                <span class="layer-status">🔒 LOCKED</span>
+            </div>
+            <div class="layer-card" data-layer="3">
+                <span class="layer-number">03</span>
+                <span class="layer-name">BLOCKCHAIN</span>
+                <span class="layer-status">🔒 LOCKED</span>
+            </div>
+            <div class="layer-card" data-layer="4">
+                <span class="layer-number">04</span>
+                <span class="layer-name">QUANTUM</span>
+                <span class="layer-status">🔒 LOCKED</span>
+            </div>
+            <div class="layer-card" data-layer="5">
+                <span class="layer-number">05</span>
+                <span class="layer-name">ML DETECT</span>
+                <span class="layer-status">🔒 LOCKED</span>
+            </div>
+            <div class="layer-card" data-layer="6">
+                <span class="layer-number">06</span>
+                <span class="layer-name">STEGANO</span>
+                <span class="layer-status">🔒 LOCKED</span>
+            </div>
+            <div class="layer-card" data-layer="7">
+                <span class="layer-number">07</span>
+                <span class="layer-name">TIME PUZZLE</span>
+                <span class="layer-status">🔒 LOCKED</span>
+            </div>
+            <div class="layer-card" data-layer="8">
+                <span class="layer-number">08</span>
+                <span class="layer-name">ORCHESTRA</span>
+                <span class="layer-status">🔒 LOCKED</span>
+            </div>
+            <div class="layer-card" data-layer="9">
+                <span class="layer-number">09</span>
+                <span class="layer-name">ZK PROOF</span>
+                <span class="layer-status">🔒 LOCKED</span>
+            </div>
+        </div>
+        
+        <div class="input-section">
+            <div class="input-row">
+                <input type="text" id="inputField" placeholder="Enter your solution..." />
+            </div>
+            <div class="btn-group">
+                <button class="primary" onclick="solveLayer()">▶ SOLVE</button>
+                <button onclick="getHint()">💡 HINT</button>
+                <button onclick="getFlag()" id="flagBtn" disabled>🏴 FLAG</button>
+                <button onclick="resetChallenge()">⟳ RESET</button>
+            </div>
+        </div>
+        
+        <div class="status-box" id="statusBox">
+            <span style="opacity: 0.4;">⚡ Awaiting your commands...</span>
+        </div>
+    </div>
+
+    <script>
+        // Matrix Rain Effect
+        const canvas = document.getElementById('matrix');
+        const ctx = canvas.getContext('2d');
+        
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        
+        const columns = Math.floor(canvas.width / 20);
+        const drops = [];
+        
+        for (let i = 0; i < columns; i++) {
+            drops.push(Math.random() * -100);
+        }
+        
+        function drawMatrix() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.fillStyle = '#00ff41';
+            ctx.font = '15px monospace';
+            
+            for (let i = 0; i < drops.length; i++) {
+                const text = String.fromCharCode(0x30A0 + Math.random() * 96);
+                ctx.fillText(text, i * 20, drops[i] * 20);
+                
+                if (drops[i] * 20 > canvas.height && Math.random() > 0.975) {
+                    drops[i] = 0;
+                }
+                drops[i]++;
+            }
+        }
+        
+        setInterval(drawMatrix, 50);
+        
+        // Challenge State
+        let solvedLayers = new Set();
+        let currentLayer = 1;
+        let puzzleData = {};
+        let orchestrationStage = 0;
+        let zkProofData = {};
+        
+        const layerHints = {
+            1: 'Deobfuscate the JavaScript code. Look for keywords: "quantum", "key", "state"',
+            2: 'Input must be > 10 chars, contain special chars, uppercase, digits, checksum 123456',
+            3: 'Mine block with data "CTF_2024", nonce < 10000, hash starts with 0000',
+            4: 'Use quantum key to decrypt. Key: "quantum_key_2024"',
+            5: 'Pattern: [A-Z]{3}[0-9]{3}[A-Z]{3}, entropy > 0.95',
+            6: 'LSB steganography with noise. Extract hidden message',
+            7: 'Solve within 10 seconds. Use timestamp from puzzle creation',
+            8: 'Complete stages: auth → verify → compute → validate → final',
+            9: 'Generate ZK proof with statement "Quantum_Supremacy_2024"'
+        };
+        
+        // Update UI
+        function updateUI() {
+            document.querySelectorAll('.layer-card').forEach(el => {
+                const layer = parseInt(el.dataset.layer);
+                const statusEl = el.querySelector('.layer-status');
+                
+                if (solvedLayers.has(layer)) {
+                    el.classList.add('solved');
+                    statusEl.textContent = '✅ SOLVED';
+                    statusEl.style.color = '#00ff41';
+                } else {
+                    el.classList.remove('solved');
+                    statusEl.textContent = '🔒 LOCKED';
+                    statusEl.style.color = '';
+                }
+            });
+            
+            const progress = (solvedLayers.size / 9) * 100;
+            document.getElementById('progressFill').style.width = progress + '%';
+            
+            const flagBtn = document.getElementById('flagBtn');
+            flagBtn.disabled = solvedLayers.size !== 9;
+            
+            if (solvedLayers.size === 9) {
+                flagBtn.style.background = 'rgba(0, 255, 65, 0.2)';
+                flagBtn.style.borderColor = '#00ff41';
+            }
+        }
+        
+        // API Calls
+        async function callAPI(endpoint, data) {
+            try {
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(data)
+                });
+                return await response.json();
+            } catch (error) {
+                throw new Error('API call failed: ' + error.message);
+            }
+        }
+        
+        // Solve Layer
+        async function solveLayer() {
+            const input = document.getElementById('inputField').value;
+            if (!input) {
+                setStatus('Please enter a solution!', 'error');
+                return;
+            }
+            
+            // Find first unsolved layer
+            let layerToSolve = null;
+            for (let i = 1; i <= 9; i++) {
+                if (!solvedLayers.has(i)) {
+                    layerToSolve = i;
+                    break;
+                }
+            }
+            
+            if (!layerToSolve) {
+                setStatus('🎉 All layers already solved! Get your flag!', 'success');
+                return;
+            }
+            
+            setStatus(`⏳ Validating Layer ${layerToSolve}...`, 'info');
+            
+            try {
+                let result;
+                const endpoint = `/api/layer${layerToSolve}`;
+                
+                switch(layerToSolve) {
+                    case 1:
+                        result = await callAPI(endpoint, { input });
+                        break;
+                    case 2:
+                        result = await callAPI(endpoint, { input });
+                        break;
+                    case 3:
+                        result = await callAPI(endpoint, { input });
+                        break;
+                    case 4:
+                        result = await callAPI(endpoint, { input, keyId: 'a1b2c3d4e5f6g7h8' });
+                        break;
+                    case 5:
+                        result = await callAPI(endpoint, { input });
+                        break;
+                    case 6:
+                        result = await callAPI(endpoint, { input });
+                        break;
+                    case 7:
+                        if (!puzzleData.puzzleId) {
+                            const puzzle = await callAPI(endpoint, {});
+                            puzzleData = puzzle;
+                            setStatus(`⏱️ Puzzle created! Solve within 10 seconds. Puzzle ID: ${puzzle.puzzleId}`, 'info');
+                            return;
+                        } else {
+                            result = await callAPI(endpoint, { 
+                                puzzleId: puzzleData.puzzleId, 
+                                attempt: input 
+                            });
+                        }
+                        break;
+                    case 8:
+                        if (!orchestrationStage) {
+                            const stages = await callAPI(endpoint, {});
+                            setStatus(`🎯 Complete stages in order: ${stages.stages.join(' → ')}`, 'info');
+                            return;
+                        }
+                        result = await callAPI(endpoint, { 
+                            stage: orchestrationStage,
+                            data: input 
+                        });
+                        break;
+                    case 9:
+                        if (!zkProofData.proofId) {
+                            const proof = await callAPI(endpoint, { 
+                                action: 'generate',
+                                statement: 'Quantum_Supremacy_2024',
+                                witness: input 
+                            });
+                            zkProofData = proof;
+                            setStatus(`🔐 Proof generated! ID: ${proof.proofId}. Challenge: ${proof.challenge.slice(0, 20)}...`, 'info');
+                            return;
+                        } else {
+                            result = await callAPI(endpoint, { 
+                                action: 'verify',
+                                proofId: zkProofData.proofId,
+                                statement: 'Quantum_Supremacy_2024',
+                                response: input 
+                            });
+                        }
+                        break;
+                    default:
+                        throw new Error('Invalid layer');
+                }
+                
+                if (result && result.success) {
+                    solvedLayers.add(layerToSolve);
+                    updateUI();
+                    
+                    if (layerToSolve === 7) {
+                        puzzleData = {};
+                    }
+                    if (layerToSolve === 8 && result.isComplete) {
+                        orchestrationStage = 0;
+                    }
+                    if (layerToSolve === 8 && result.completed) {
+                        orchestrationStage = result.completed + 1;
+                    }
+                    if (layerToSolve === 9 && result.allLayersComplete) {
+                        zkProofData = {};
+                    }
+                    
+                    setStatus(`✅ Layer ${layerToSolve} solved! ${result.message || ''}`, 'success');
+                    
+                    if (solvedLayers.size === 9) {
+                        setStatus('🎉 ALL LAYERS SOLVED! Click GET FLAG to claim your prize!', 'success');
+                    }
+                } else {
+                    const hint = result && result.hint ? ` 💡 Hint: ${result.hint}` : '';
+                    setStatus(`❌ Layer ${layerToSolve} failed. ${result ? result.message : 'Unknown error'}${hint}`, 'error');
+                }
+            } catch (error) {
+                setStatus(`❌ Error: ${error.message}`, 'error');
+            }
+        }
+        
+        // Get Hint
+        function getHint() {
+            let layerToHint = null;
+            for (let i = 1; i <= 9; i++) {
+                if (!solvedLayers.has(i)) {
+                    layerToHint = i;
+                    break;
+                }
+            }
+            
+            if (layerToHint) {
+                setStatus(`💡 Layer ${layerToHint} Hint: ${layerHints[layerToHint]}`, 'info');
+            } else {
+                setStatus('🎉 All layers solved! No hints needed!', 'success');
+            }
+        }
+        
+        // Get Flag
+        async function getFlag() {
+            if (solvedLayers.size !== 9) {
+                setStatus('❌ Solve all 9 layers first!', 'error');
+                return;
+            }
+            
+            setStatus('⏳ Retrieving flag...', 'info');
+            
+            try {
+                const token = btoa(JSON.stringify({ userId: 'ctf_player', timestamp: Date.now() }));
+                const response = await fetch('/api/flag', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                const data = await response.json();
+                
+                if (data.flag) {
+                    setStatus(`🏴 FLAG: ${data.flag}`, 'success');
+                    document.querySelector('.status-box').innerHTML += `
+                        <div class="flag-display">
+                            🏴 ${data.flag} 🏴
+                        </div>
+                    `;
+                } else {
+                    setStatus(`❌ ${data.error || 'Failed to retrieve flag'}`, 'error');
+                }
+            } catch (error) {
+                setStatus(`❌ Error: ${error.message}`, 'error');
+            }
+        }
+        
+        // Set Status
+        function setStatus(message, type = 'info') {
+            const statusBox = document.getElementById('statusBox');
+            const emojis = {
+                success: '✅',
+                error: '❌',
+                info: '💡'
+            };
+            const emoji = emojis[type] || '⚡';
+            statusBox.innerHTML = `<span class="${type}">${emoji} ${message}</span>`;
+        }
+        
+        // Reset Challenge
+        function resetChallenge() {
+            solvedLayers.clear();
+            puzzleData = {};
+            orchestrationStage = 0;
+            zkProofData = {};
+            document.getElementById('inputField').value = '';
+            updateUI();
+            setStatus('🔄 Challenge reset. Start from Layer 1!', 'info');
+        }
+        
+        // Layer click - show hint
+        document.querySelectorAll('.layer-card').forEach(el => {
+            el.addEventListener('click', function() {
+                const layer = parseInt(this.dataset.layer);
+                if (!solvedLayers.has(layer)) {
+                    setStatus(`💡 Layer ${layer} Hint: ${layerHints[layer]}`, 'info');
+                } else {
+                    setStatus(`✅ Layer ${layer} is already solved!`, 'success');
+                }
+            });
+        });
+        
+        // Enter key support
+        document.getElementById('inputField').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                solveLayer();
+            }
+        });
+        
+        // Initialize
+        updateUI();
+        console.log('🏴 NINEBYTE CTF - Quantum Labyrinth Loaded');
+        console.log('🎯 Solve all 9 layers to get the flag!');
+        console.log('💡 Click on layers for hints');
+        
+        // Generate initial status
+        setTimeout(() => {
+            setStatus('🎯 Challenge ready! Solve Layer 1 to begin.', 'info');
+        }, 500);
+    </script>
+</body>
+</html>
